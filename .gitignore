@@ -1,0 +1,17 @@
+# Node / Vite
+node_modules/
+dist/
+
+# Python / Flask
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets and env
+.env
+.env.*
+
+# Editor / OS
+.vscode/
+.DS_Store
