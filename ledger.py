@@ -31,10 +31,10 @@ def _validate_entries(entries):
 def post_transaction(idempotency_key, kind, entries, risk_score = 0):
     if not idempotency_key:
         raise InvalidTransaction("idempotency_key is required")
-        total = _validate_entries(entries)
-        existing = Transaction.query.filter_by(idempotency_key = idempotency_key).first()
-        if existing:
-            return existing
+    total = _validate_entries(entries)
+    existing = Transaction.query.filter_by(idempotency_key = idempotency_key).first()
+    if existing:
+        return existing
     try:
         ids = sorted({entry[0] for entry in entries})
         accounts = (
@@ -46,13 +46,13 @@ def post_transaction(idempotency_key, kind, entries, risk_score = 0):
         by_id ={a.id: a for a in accounts}
         if len(by_id) != len(ids):
             raise InvalidTransaction("one or more accounts does not exist")
-        txn = transaction(
+        txn = Transaction(
             idempotency_key = idempotency_key,
             kind = kind,
             amount_cents = total,
-            risk_core = risk_core,
+            risk_score = risk_score,
         ) 
-        db.session.add(txt)
+        db.session.add(txn)
         db.session.flush()
         for account_id, direction, amount in entries:
             account = by_id[account_id]   
@@ -60,9 +60,32 @@ def post_transaction(idempotency_key, kind, entries, risk_score = 0):
                 account.balance_cents += amount
             else:
                 account.balance_cents -=  amount
-            if account.kind == "user" or account.balance_cents < 0:
-                raise insufficientFunds("Not enough funds in the account")
-    except exception:
+            if account.kind == "user" and account.balance_cents < 0:
+                raise InsufficientFunds("Not enough funds in the account")
+            db.session.add(
+                LedgerEntry(
+                    transaction_id = txn.id,
+                    account_id = account_id,
+                    direction = direction,
+                    amount_cents = amount,
+                )
+            )
+        db.session.commit()  
+        return txn           
+    except Exception:
             db.session.rollback()
             raise
+
+def transfer(idempotency_key, from_account_id, to_account_id, amount_cents, risk_score =0):
+    if from_account_id == to_account_id:
+        raise InvalidTransaction("Cannot transfer to the same account")
+    return post_transaction(
+        idempotency_key,
+        "transfer",
+        [
+            (from_account_id, "debit", amount_cents),
+            (to_account_id, "credit", amount_cents),
+        ],
+        risk_score = risk_score,
+    )
 
