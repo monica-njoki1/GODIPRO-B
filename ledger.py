@@ -89,3 +89,29 @@ def transfer(idempotency_key, from_account_id, to_account_id, amount_cents, risk
         risk_score = risk_score,
     )
 
+
+def get_or_create_system_account(name):
+    account = Account.query.filter_by(kind="system", name=name).first()
+    if account:
+        return account
+    account = Account(kind="system", name=name)
+    db.session.add(account)
+    db.session.commit()
+    return account
+
+
+def deposit(idempotency_key, to_account_id, amount_cents, risk_score = 0): 
+    funding = get_or_create_system_account("funding")
+    return post_transaction(
+        idempotency_key,
+        "deposit",
+        [
+            (funding.id, "debit", amount_cents),
+            (to_account_id, "credit", amount_cents),
+        ],
+        risk_score = risk_score,
+    ) 
+
+
+
+
